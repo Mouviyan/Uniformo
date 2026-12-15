@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>Uniformo AI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">U</span><span>Uniformo <small>AI</small></span></a>
+    <span class="status"><i></i> Demo workspace</span>
+  </header>
+
+  <main class="container">
+    <section class="intro">
+      <p class="eyebrow">SMART CAMPUS · UNIFORM MONITORING</p>
+      <h1>Uniform checks,<br><span>made simpler.</span></h1>
+      <p class="subtext">A simple workspace to review uniform-check images. This starter version runs as a webpage; AI analysis can be connected in a later step.</p>
+    </section>
+
+    <section class="workspace">
+      <div class="panel upload-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">01 / INPUT</p><h2>Add an image</h2></div>
+          <span class="step">IMAGE</span>
+        </div>
+        <label class="dropzone" for="imageInput" id="dropzone">
+          <span class="upload-icon">↑</span>
+          <strong>Choose an image</strong>
+          <span>PNG or JPG · Select a test image</span>
+          <input id="imageInput" type="file" accept="image/png,image/jpeg">
+        </label>
+        <div class="preview-wrap" id="previewWrap" hidden>
+          <img id="preview" alt="Selected image preview">
+          <button class="text-button" id="removeImage" type="button">Remove image</button>
+        </div>
+        <button class="primary-button" id="checkButton" type="button" disabled>Review image <span>→</span></button>
+        <p class="helper">Demo only: the page previews an image but does not identify students or make AI decisions.</p>
+      </div>
+
+      <div class="panel result-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">02 / REVIEW</p><h2>Check summary</h2></div>
+          <span class="step">RESULT</span>
+        </div>
+        <div class="empty-state" id="emptyState">
+          <div class="scan-icon">◎</div>
+          <strong>Waiting for an image</strong>
+          <span>Add a test image to see its preview here.</span>
+        </div>
+        <div class="result-content" id="resultContent" hidden>
+          <div class="result-row"><span>Image</span><strong>Ready for review</strong></div>
+          <div class="result-row"><span>Uniform status</span><strong class="pending">Needs human review</strong></div>
+          <p class="notice">No automated detection has been run. A teacher should review the image before recording any result.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer><span>UNIFORMO AI</span><span>Privacy-first project prototype</span></footer>
+  </main>
+  <script>
+    const input = document.getElementById('imageInput');
+    const preview = document.getElementById('preview');
+    const previewWrap = document.getElementById('previewWrap');
+    const dropzone = document.getElementById('dropzone');
+    const checkButton = document.getElementById('checkButton');
+    const emptyState = document.getElementById('emptyState');
+    const resultContent = document.getElementById('resultContent');
+    let imageUrl = '';
+
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = URL.createObjectURL(file);
+      preview.src = imageUrl;
+      dropzone.hidden = true;
+      previewWrap.hidden = false;
+      checkButton.disabled = false;
+      emptyState.hidden = false;
+      resultContent.hidden = true;
+    });
+
+    document.getElementById('removeImage').addEventListener('click', () => {
+      input.value = '';
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = '';
+      preview.removeAttribute('src');
+      previewWrap.hidden = true;
+      dropzone.hidden = false;
+      checkButton.disabled = true;
+      resultContent.hidden = true;
+      emptyState.hidden = false;
+    });
+
+    checkButton.addEventListener('click', () => {
+      emptyState.hidden = true;
+      resultContent.hidden = false;
+    });
+  </script>
+</body>
+</html>
