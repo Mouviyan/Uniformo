@@ -4,7 +4,6 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 DATA_FILE = Path("students.json")
-MODEL_FILE = Path("best.pt")
 
 
 def load_students():
