@@ -18,6 +18,7 @@ def load_students():
 
 students = load_students()
 selected_photo = ""
+editing_key = None
 
 
 def save_students():
@@ -35,16 +36,18 @@ def refresh_list():
 
 
 def clear_form():
+    global selected_photo, editing_key
+    editing_key = None
     roll_var.set("")
     name_var.set("")
     class_var.set("")
     photo_var.set("No photo selected")
-    global selected_photo
     selected_photo = ""
     table.selection_remove(table.selection())
 
 
 def select_student(event=None):
+    global selected_photo, editing_key
     selection = table.selection()
     if not selection:
         return
@@ -54,7 +57,7 @@ def select_student(event=None):
         roll_var.set(student["roll"])
         name_var.set(student["name"])
         class_var.set(student["class"])
-        global selected_photo
+        editing_key = (student["roll"], student["class"])
         selected_photo = student.get("photo", "")
         photo_var.set(Path(selected_photo).name if selected_photo else "No photo selected")
 
@@ -78,23 +81,28 @@ def save_student():
         messagebox.showwarning("Missing details", "Enter roll number, student name and class.")
         return
 
-    current = next((s for s in students if s["roll"] == roll and s["class"] == student_class), None)
-    if current is None:
-        current = next((s for s in students if s["roll"] == roll and s["class"] != student_class), None)
-    if current and current.get("class") != student_class:
-        messagebox.showwarning("Duplicate roll number", "This roll number is already used in another class.")
+    duplicate = next((
+        s for s in students
+        if s["roll"] == roll and s["class"] == student_class
+        and (editing_key is None or (s["roll"], s["class"]) != editing_key)
+    ), None)
+    if duplicate:
+        messagebox.showwarning("Duplicate record", "This roll number already exists in this class.")
         return
 
     record = {"roll": roll, "name": name, "class": student_class, "photo": selected_photo}
-    if current:
-        current.update(record)
+    if editing_key:
+        original = next((s for s in students if (s["roll"], s["class"]) == editing_key), None)
+        if original:
+            original.update(record)
+        else:
+            students.append(record)
     else:
         students.append(record)
     save_students()
     refresh_list()
     clear_form()
     status_var.set("Student record saved.")
-
 
 def delete_student():
     selection = table.selection()
