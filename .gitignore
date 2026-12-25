@@ -1,6 +1,12 @@
 __pycache__/
 *.pyc
+.venv/
+venv/
 dataset/
 training/
 runs/
 best.pt
+models/*.pt
+students.csv
+uniform_events.csv
+data/student_faces/
