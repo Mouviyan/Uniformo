@@ -4,51 +4,89 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 DATA_FILE = Path("students.csv")
+TEMP_FILE = Path("students.tmp")
 FIELDNAMES = ["roll", "name", "class", "photo"]
+
+students = []
+selected_photo = ""
+editing_key = None
 
 
 def load_students():
     if not DATA_FILE.exists():
         return []
     try:
-        with DATA_FILE.open("r", newline="", encoding="utf-8") as file:
-            return list(csv.DictReader(file))
-    except (OSError, csv.Error):
-        messagebox.showerror("Data error", "students.csv could not be read.")
+        with DATA_FILE.open("r", newline="", encoding="utf-8-sig") as file:
+            reader = csv.DictReader(file)
+            if reader.fieldnames != FIELDNAMES:
+                raise ValueError("The CSV columns do not match the expected format.")
+            records = []
+            for row in reader:
+                if not row or not row.get("roll") or not row.get("name") or not row.get("class"):
+                    continue
+                records.append({
+                    "roll": row["roll"].strip(),
+                    "name": row["name"].strip(),
+                    "class": row["class"].strip(),
+                    "photo": (row.get("photo") or "").strip()
+                })
+            return records
+    except (OSError, csv.Error, UnicodeError, ValueError) as error:
+        messagebox.showerror("Data error", f"Could not read students.csv.\n{error}")
         return []
 
 
-students = load_students()
-selected_photo = ""
-editing_key = None
-
-
 def save_students():
-    with DATA_FILE.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
-        writer.writeheader()
-        writer.writerows(students)
+    try:
+        with TEMP_FILE.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
+            writer.writeheader()
+            writer.writerows(students)
+        TEMP_FILE.replace(DATA_FILE)
+        return True
+    except OSError as error:
+        messagebox.showerror("Save error", f"Could not save student records.\n{error}")
+        if TEMP_FILE.exists():
+            try:
+                TEMP_FILE.unlink()
+            except OSError:
+                pass
+        return False
 
 
 def refresh_list():
     for item in table.get_children():
         table.delete(item)
+
+    query = search_var.get().strip().casefold()
+    visible = 0
     for student in students:
-        photo_name = Path(student.get("photo", "")).name if student.get("photo") else "Not added"
+        searchable = " ".join((
+            student["roll"], student["name"], student["class"]
+        )).casefold()
+        if query and query not in searchable:
+            continue
+
+        photo_name = Path(student["photo"]).name if student["photo"] else "Not added"
         table.insert("", "end", values=(
             student["roll"], student["name"], student["class"], photo_name
         ))
+        visible += 1
+
+    count_var.set(f"Showing {visible} of {len(students)} student(s)")
 
 
 def clear_form():
     global selected_photo, editing_key
     editing_key = None
+    selected_photo = ""
     roll_var.set("")
     name_var.set("")
     class_var.set("")
     photo_var.set("No photo selected")
-    selected_photo = ""
-    table.selection_remove(table.selection())
+    if table.selection():
+        table.selection_remove(table.selection())
+    status_var.set("Ready for a new student record.")
 
 
 def select_student(event=None):
@@ -56,9 +94,11 @@ def select_student(event=None):
     selection = table.selection()
     if not selection:
         return
+
     values = table.item(selection[0], "values")
     student = next(
-        (s for s in students if s["roll"] == values[0] and s["class"] == values[2]),
+        (item for item in students
+         if item["roll"] == values[0] and item["class"] == values[2]),
         None
     )
     if student:
@@ -66,15 +106,19 @@ def select_student(event=None):
         name_var.set(student["name"])
         class_var.set(student["class"])
         editing_key = (student["roll"], student["class"])
-        selected_photo = student.get("photo", "")
+        selected_photo = student["photo"]
         photo_var.set(Path(selected_photo).name if selected_photo else "No photo selected")
+        status_var.set(f"Selected: {student['name']}")
 
 
 def choose_photo():
     global selected_photo
     path = filedialog.askopenfilename(
         title="Select student uniform photo",
-        filetypes=[("Image files", "*.jpg *.jpeg *.png *.bmp"), ("All files", "*.*")]
+        filetypes=[
+            ("Image files", "*.jpg *.jpeg *.png *.bmp"),
+            ("All files", "*.*")
+        ]
     )
     if path:
         selected_photo = path
@@ -94,11 +138,11 @@ def save_student():
         return
 
     duplicate = next((
-        student for student in students
-        if student["roll"] == roll
-        and student["class"] == student_class
+        item for item in students
+        if item["roll"].casefold() == roll.casefold()
+        and item["class"].casefold() == student_class.casefold()
         and (editing_key is None or
-             (student["roll"], student["class"]) != editing_key)
+             (item["roll"], item["class"]) != editing_key)
     ), None)
 
     if duplicate:
@@ -115,28 +159,31 @@ def save_student():
         "photo": selected_photo
     }
 
+    original = None
     if editing_key:
         original = next(
-            (student for student in students
-             if (student["roll"], student["class"]) == editing_key),
+            (item for item in students
+             if (item["roll"], item["class"]) == editing_key),
             None
         )
-        if original:
-            original.update(record)
-        else:
-            students.append(record)
+
+    if original:
+        old_record = original.copy()
+        original.update(record)
     else:
+        old_record = None
         students.append(record)
 
-    try:
-        save_students()
-    except OSError as error:
-        messagebox.showerror("Save error", f"Could not save student records.\n{error}")
+    if not save_students():
+        if original and old_record:
+            original.update(old_record)
+        elif record in students:
+            students.remove(record)
         return
 
     refresh_list()
     clear_form()
-    status_var.set("Student record saved in students.csv.")
+    status_var.set("Student record saved successfully.")
 
 
 def delete_student():
@@ -147,33 +194,31 @@ def delete_student():
 
     values = table.item(selection[0], "values")
     target = next(
-        (student for student in students
-         if student["roll"] == values[0] and student["class"] == values[2]),
+        (item for item in students
+         if item["roll"] == values[0] and item["class"] == values[2]),
         None
     )
 
-    if target and messagebox.askyesno(
-        "Confirm delete", f"Delete {target['name']}'s record?"
-    ):
-        students.remove(target)
-        try:
-            save_students()
-        except OSError as error:
-            messagebox.showerror("Save error", f"Could not update student records.\n{error}")
-            students.append(target)
-            return
-        refresh_list()
-        clear_form()
-        status_var.set("Student record deleted.")
+    if not target:
+        return
+
+    if not messagebox.askyesno("Confirm delete", f"Delete {target['name']}'s record?"):
+        return
+
+    students.remove(target)
+    if not save_students():
+        students.append(target)
+        return
+
+    refresh_list()
+    clear_form()
+    status_var.set("Student record deleted.")
 
 
-def check_uniform():
+def save_uniform_photo():
     selection = table.selection()
     if not selection:
-        messagebox.showinfo(
-            "Select student",
-            "Choose a student before adding a uniform photo."
-        )
+        messagebox.showinfo("Select student", "Choose a student first.")
         return
 
     if not selected_photo:
@@ -190,31 +235,32 @@ def check_uniform():
     if not student:
         return
 
+    old_photo = student["photo"]
     student["photo"] = selected_photo
-    try:
-        save_students()
-    except OSError as error:
-        messagebox.showerror("Save error", f"Could not save the photo reference.\n{error}")
+    if not save_students():
+        student["photo"] = old_photo
         return
 
     refresh_list()
-    status_var.set(f"Uniform photo saved for {student['name']}. AI detection is planned for later.")
+    status_var.set(f"Photo reference saved for {student['name']}.")
     messagebox.showinfo(
         "AI training postponed",
-        "The photo reference has been saved to the student record. "
-        "Uniform detection will be developed later using Python."
+        "The uniform photo reference is saved. Automatic uniform detection "
+        "will be added after the AI model is developed."
     )
 
 
 root = tk.Tk()
 root.title("UNIFORMO AI")
-root.geometry("820x560")
-root.minsize(760, 500)
+root.geometry("900x620")
+root.minsize(780, 540)
 
-title = tk.Label(root, text="UNIFORMO", font=("Arial", 24, "bold"))
-title.pack(pady=(16, 0))
+title = tk.Label(root, text="UNIFORMO", font=("Arial", 25, "bold"))
+title.pack(pady=(14, 0))
 tk.Label(
-    root, text="Student Records & Uniform Monitoring", font=("Arial", 11)
+    root,
+    text="Student Records & Uniform Monitoring",
+    font=("Arial", 11)
 ).pack(pady=(0, 14))
 
 form = ttk.LabelFrame(root, text="Student details", padding=12)
@@ -234,35 +280,66 @@ ttk.Entry(form, textvariable=class_var, width=20).grid(row=1, column=1, padx=5, 
 ttk.Button(form, text="Choose photo", command=choose_photo).grid(
     row=1, column=2, padx=5, pady=5, sticky="e"
 )
-ttk.Label(form, textvariable=photo_var).grid(row=1, column=3, sticky="w", padx=5, pady=5)
+ttk.Label(form, textvariable=photo_var).grid(
+    row=1, column=3, sticky="w", padx=5, pady=5
+)
 
 actions = ttk.Frame(root)
 actions.pack(fill="x", padx=18, pady=10)
 ttk.Button(actions, text="Save / Update", command=save_student).pack(side="left", padx=4)
 ttk.Button(actions, text="New / Clear", command=clear_form).pack(side="left", padx=4)
 ttk.Button(actions, text="Delete", command=delete_student).pack(side="left", padx=4)
-ttk.Button(actions, text="Check Uniform", command=check_uniform).pack(side="right", padx=4)
+ttk.Button(
+    actions, text="Save Uniform Photo (AI pending)",
+    command=save_uniform_photo
+).pack(side="right", padx=4)
 
 records = ttk.LabelFrame(root, text="Registered students", padding=10)
 records.pack(fill="both", expand=True, padx=18, pady=(0, 12))
 
+search_bar = ttk.Frame(records)
+search_bar.pack(fill="x", pady=(0, 8))
+ttk.Label(search_bar, text="Search:").pack(side="left", padx=(0, 6))
+search_var = tk.StringVar()
+search_entry = ttk.Entry(search_bar, textvariable=search_var, width=32)
+search_entry.pack(side="left")
+search_var.trace_add("write", lambda *_: refresh_list())
+count_var = tk.StringVar(value="0 students")
+ttk.Label(search_bar, textvariable=count_var).pack(side="right")
+
+table_frame = ttk.Frame(records)
+table_frame.pack(fill="both", expand=True)
+
 columns = ("roll", "name", "class", "photo")
-table = ttk.Treeview(records, columns=columns, show="headings", height=12)
+table = ttk.Treeview(table_frame, columns=columns, show="headings", height=12)
 for column, heading, width in (
-    ("roll", "Roll number", 120),
-    ("name", "Student name", 260),
-    ("class", "Class", 120),
-    ("photo", "Uniform photo", 220)
+    ("roll", "Roll number", 130),
+    ("name", "Student name", 280),
+    ("class", "Class", 130),
+    ("photo", "Uniform photo", 250)
 ):
     table.heading(column, text=heading)
     table.column(column, width=width, anchor="w")
-table.pack(fill="both", expand=True)
+
+vertical_scroll = ttk.Scrollbar(table_frame, orient="vertical", command=table.yview)
+horizontal_scroll = ttk.Scrollbar(table_frame, orient="horizontal", command=table.xview)
+table.configure(
+    yscrollcommand=vertical_scroll.set,
+    xscrollcommand=horizontal_scroll.set
+)
+table.grid(row=0, column=0, sticky="nsew")
+vertical_scroll.grid(row=0, column=1, sticky="ns")
+horizontal_scroll.grid(row=1, column=0, sticky="ew")
+table_frame.rowconfigure(0, weight=1)
+table_frame.columnconfigure(0, weight=1)
 table.bind("<<TreeviewSelect>>", select_student)
 
-status_var = tk.StringVar(value="Ready. AI model training is postponed.")
+status_var = tk.StringVar(value="Loading student records...")
 ttk.Label(root, textvariable=status_var, anchor="w").pack(
     fill="x", padx=20, pady=(0, 10)
 )
 
+students = load_students()
 refresh_list()
+status_var.set("Ready. AI model training is postponed.")
 root.mainloop()
