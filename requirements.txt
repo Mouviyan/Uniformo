@@ -1,1 +1,4 @@
-# No third-party Python packages are required.
+# Install with Python 3.11 in a virtual environment.
+opencv-python
+ultralytics
+face-recognition
