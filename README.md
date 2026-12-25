@@ -1,41 +1,25 @@
 # UNIFORMO AI
 
-A minimal Python + Tkinter application for student records and school-uniform monitoring.
+A Python-only student record and uniform monitoring application using the Python standard library and Tkinter.
 
 ## Current features
 
 - Register, edit and delete student records.
-- Prevent duplicate roll numbers.
+- Prevent duplicate roll numbers within a class.
 - Save student details locally in `students.json`.
 - Attach a uniform photo to a student record.
-- Keep the uniform-detection button ready for the trained YOLO model.
+- Keep the AI detection workflow ready for future development.
 
 ## Run
 
-1. Install Python.
-2. Install the AI package when you are ready to use a trained model: `pip install -r requirements.txt`
-3. Run: `python app.py`
-
-The student-record features use Python's built-in libraries. AI detection stays pending until `best.pt` is trained and placed beside `app.py`.
-
-## Train later
-
-The training dataset uses YOLO object-detection format:
+Install Python 3, then run:
 
 ```
-dataset/
-  images/
-    train/
-    val/
-  labels/
-    train/
-    val/
+python app.py
 ```
 
-Each image needs a matching YOLO label file. The current classes are:
+No third-party packages are required.
 
-0 shirt, 1 trousers, 2 belt, 3 shoes, 4 id_card, 5 lanyard.
+## AI development later
 
-When the dataset is ready, run `python train.py`. The trained model is copied to `best.pt`.
-
-Detection results identify visible items only. A person must review the image before making a uniform-compliance decision.
+AI model training is postponed. The future AI work will be developed in Python without third-party packages, as requested. The current application only stores student details and selected photos; it does not claim to detect uniform items yet.
