@@ -23,7 +23,7 @@ def main():
 
     print("Starting training from the pretrained YOLO11 nano model...")
     model = YOLO("yolo11n.pt")
-    result = model.train(
+    model.train(
         data=str(DATA_CONFIG),
         epochs=80,
         imgsz=640,
@@ -33,7 +33,7 @@ def main():
         patience=15,
     )
 
-    best_weights = Path(result.save_dir) / "weights" / "best.pt"
+    best_weights = Path(model.trainer.save_dir) / "weights" / "best.pt"
     if not best_weights.is_file():
         raise SystemExit("Training finished, but best.pt was not created.")
 
