@@ -1,0 +1,11 @@
+path: dataset
+train: images/train
+val: images/val
+
+names:
+  0: shirt
+  1: trousers
+  2: belt
+  3: shoes
+  4: id_card
+  5: lanyard
